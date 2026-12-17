@@ -1,0 +1,12 @@
+import {readdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+const walk=(base,rel='')=>readdirSync(join(base,rel),{withFileTypes:true}).flatMap(d=>d.isDirectory()?walk(base,join(rel,d.name)):[join(rel,d.name)]);
+const files=walk('dist').filter(f=>f!=='sw.js'&&!f.endsWith('.map'));
+const hash=createHash('sha256');for(const f of files)hash.update(readFileSync(join('dist',f)));
+const name='rk-pwa-'+hash.digest('hex').slice(0,16);
+writeFileSync('dist/sw.js',`const NAME=${JSON.stringify(name)}, FILES=${JSON.stringify(['./',...files.map(f=>'./'+f)])};
+self.addEventListener('install',e=>e.waitUntil(caches.open(NAME).then(c=>c.addAll(FILES))));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('rk-pwa-')&&k!==NAME).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;if(e.request.mode==='navigate'){e.respondWith(fetch(e.request).catch(()=>caches.match('./index.html')));return;}e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));});
+`);

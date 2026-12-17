@@ -1,0 +1,34 @@
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+try{
+ const context=await b.newContext({viewport:{width:390,height:844}});
+ const p=await context.newPage();let errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ await p.goto(process.env.TEST_URL||'http://127.0.0.1:8766/');
+ await p.getByText('Daily ledger',{exact:true}).waitFor();
+ await p.getByPlaceholder('Item / Detail').fill('Milk');
+ await p.getByPlaceholder('0',{exact:true}).fill('70');
+ await p.getByRole('button',{name:'+ Add',exact:true}).click();
+ await p.getByText('Milk',{exact:true}).waitFor();
+ await p.getByRole('button',{name:'Total & Save Batch',exact:true}).click();
+ await p.getByText('Batch 2',{exact:true}).waitFor();
+ await p.getByText('Logbook',{exact:true}).click();
+ await p.getByText('Expense logbook',{exact:true}).first().waitFor();
+ await p.evaluate(async()=>{await navigator.serviceWorker.ready;});
+ await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ await context.setOffline(true);
+ await p.reload();
+ await p.getByText('Daily ledger',{exact:true}).waitFor();
+ await p.getByText('Batch 2',{exact:true}).waitFor();
+ assert.match(await p.locator('body').innerText(),/Rs\. 70/);
+ await p.getByPlaceholder('Item / Detail').fill('Bread');
+ await p.getByPlaceholder('0',{exact:true}).fill('30');
+ await p.getByRole('button',{name:'+ Add',exact:true}).click();
+ await p.getByText('Bread',{exact:true}).waitFor();
+ await p.reload();
+ await p.getByText('Bread',{exact:true}).waitFor();
+ assert.match(await p.locator('body').innerText(),/Rs\. 100/);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: Add, save batch, logbook, cached offline reload, offline entry and durable total.');
+}finally{await b.close()}
